@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "44577563055",
+    "project_id": "kedar-industries-8e684",
+    "storage_bucket": "kedar-industries-8e684.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:44577563055:android:5dd2cd2374fad833ce8f5a",
+        "android_client_info": {
+          "package_name": "com.kedar.industries"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAPgupxJd_FAB0Y30F1LMi9RwhNKwnQqy4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

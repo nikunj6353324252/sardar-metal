@@ -1,0 +1,188 @@
+package com.kedar.industries
+
+// import android app components
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import java.io.IOException
+
+// main service class implementing LocationListener
+class LocationService : Service(), LocationListener {
+
+    private lateinit var locationManager: LocationManager
+
+    // called when service created
+    override fun onCreate() {
+        super.onCreate()
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    }
+
+   // service start command
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundService()
+        startLocationUpdates()
+        return START_STICKY
+    }
+
+    // start as foreground service with notification
+    private fun startForegroundService() {
+        val channelId = "LocationChannelId"
+        val channelName = "Background Location Service"
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        // create notification channel
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                channelName,
+                NotificationManager.IMPORTANCE_LOW
+            )
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        // build notification
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Tracking Location")
+            .setContentText("Your location is being tracked")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .build()
+
+        startForeground(1, notification)
+    }
+
+    // start requesting location updates
+    private fun startLocationUpdates() {
+        try {
+            // get last known GPS location
+            val lastKnownGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+            if (lastKnownGps != null) {
+                // Log.d("LocationService", "Last known GPS -> Lat: ${lastKnownGps.latitude}, Lng: ${lastKnownGps.longitude}")
+                saveLocationToPrefs(lastKnownGps.latitude, lastKnownGps.longitude)
+            }
+
+            // get last known NETWORK location
+            val lastKnownNetwork = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if (lastKnownNetwork != null) {
+                // Log.d("LocationService", "Last known Network -> Lat: ${lastKnownNetwork.latitude}, Lng: ${lastKnownNetwork.longitude}")
+                saveLocationToPrefs(lastKnownNetwork.latitude, lastKnownNetwork.longitude)
+            }
+
+            // request updates from GPS every 5 minutes
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                300_000L, // 🔥 now every 5 min
+                0f,
+                this,
+                Looper.getMainLooper()
+            )
+
+            // request updates from NETWORK every 5 minutes
+            locationManager.requestLocationUpdates(
+                LocationManager.NETWORK_PROVIDER,
+                300_000L, // 🔥 now every 5 min
+                0f,
+                this,
+                Looper.getMainLooper()
+            )
+            // Log.d("LocationService", "Started location updates every 5 min from GPS and NETWORK")
+        } catch (ex: SecurityException) {
+            // Log.e("LocationService", "Permission not granted", ex)
+        }
+    }
+
+    // called when new location received
+    override fun onLocationChanged(location: Location) {
+        // Log.d("LocationService", "New Location -> Lat: ${location.latitude}, Lng: ${location.longitude}")
+
+        /*
+        Toast.makeText(
+            this,
+            "Lat: ${location.latitude}, Lng: ${location.longitude}",
+            Toast.LENGTH_LONG
+        ).show()
+        */
+
+        saveLocationToPrefs(location.latitude, location.longitude)
+        sendLocationToServer(location.latitude, location.longitude)
+    }
+
+    // save lat/lng to SharedPreferences 
+    private fun saveLocationToPrefs(lat: Double, lng: Double) {
+        val sharedPref = getSharedPreferences("MyLocationPref", Context.MODE_PRIVATE)
+        with (sharedPref.edit()) {
+            putString("latitude", lat.toString())
+            putString("longitude", lng.toString())
+            apply()
+        }
+        // Log.d("LocationService", "Saved in SharedPreferences -> Lat: $lat, Lng: $lng")
+    }
+
+    // send lat/lng to server using OkHttp
+    private fun sendLocationToServer(lat: Double, lng: Double) {
+        val client = OkHttpClient()
+
+        val sharedPref = getSharedPreferences("MyLocationPref", Context.MODE_PRIVATE)
+        val userToken = sharedPref.getString("userToken", null)
+
+        if (userToken == null) {
+            // Log.e("LocationService", "User token missing, cannot send location.")
+            with(sharedPref.edit()) {
+                putString("lastApiStatus", "Token missing, not sent")
+                apply()
+            }
+            return
+        }
+
+        // build form-data request
+        val requestBody = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("latitude", lat.toString())
+            .addFormDataPart("longitude", lng.toString())
+            .build()
+
+        val request = Request.Builder()
+            .url("https://kedar-app.jaitras.com/api/sales-person/location")
+            .addHeader("Authorization", "Bearer $userToken")
+            .post(requestBody)
+            .build()
+
+        // async call
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                // Log.e("LocationService", "Failed to send location", e)
+                with(sharedPref.edit()) {
+                    putString("lastApiStatus", "Failure: ${e.localizedMessage}")
+                    apply()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                // Log.d("LocationService", "Location sent. Server response: ${response.code}")
+                with(sharedPref.edit()) {
+                    putString("lastApiStatus", "Success: ${response.code}")
+                    apply()
+                }
+            }
+        })
+    }
+
+    // when service unbound
+    override fun onBind(intent: Intent?): IBinder? {
+        return null
+    }
+
+    // when service destroyed 
+    override fun onDestroy() {
+        super.onDestroy()
+        locationManager.removeUpdates(this)
+        // Log.d("LocationService", "Stopped location updates")
+    }
+}
