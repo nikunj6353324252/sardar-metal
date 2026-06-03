@@ -328,8 +328,12 @@ const SignUpScreen = () => {
       formData.append('phone', values.phone);
       formData.append('password', values.password);
 
+      console.log('formData', formData);
+      console.log('api url', Api.signUp);
+
       try {
         const response = await apiPost(Api.signUp, '', formData);
+        console.log('response', response);
         if (response.status) {
           navigation.navigate(screenName.login);
         } else {

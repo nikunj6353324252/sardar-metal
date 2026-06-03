@@ -1,4 +1,4 @@
-package com.kedar.industries
+package com.sardar.metal
 
 // import android app components
 import android.app.*

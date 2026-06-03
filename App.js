@@ -22,7 +22,7 @@ const App = () => {
   }, []);
 
   const linking = {
-    prefixes: ['https://kedar-app.jaitras.com'],
+    prefixes: ['https://sardar.wskart.in'],
     config: {
       screens: {
         [TabName.homeScreen]: 'home', // normal home route
@@ -35,21 +35,6 @@ const App = () => {
       },
     },
   };
-
-  //   const linking = {
-  //     prefixes: ['https://kedar-app.jaitras.com'],
-  //     config: {
-  //       screens: {
-  //         // Example: open Home (or ProductDetail) for /product/:id
-  //         [TabName.homeScreen]: {
-  //           path: 'product/:productId',
-  //           parse: {
-  //             id: id => `${id}`, // or Number(id) if you want it numeric
-  //           },
-  //         },
-  //       },
-  //     },
-  //   };
 
   return (
     <SafeAreaView style={styles.container}>

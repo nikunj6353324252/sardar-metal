@@ -382,7 +382,7 @@ const SplashScreen = () => {
       {/* bottom watermark / brand line (optional) */}
       <View style={styles.footer}>
         <Text style={styles.footerText}>
-          © {new Date().getFullYear()} Kedar Industries
+          © {new Date().getFullYear()} Sardar Metal
         </Text>
       </View>
     </View>

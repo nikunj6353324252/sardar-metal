@@ -290,7 +290,7 @@ const CustomDrawer = props => {
       title: strings.rateApp,
       icon: 'star-rate',
       external:
-        'https://play.google.com/store/apps/details?id=com.kedar.industries',
+        'https://play.google.com/store/apps/details?id=com.sardar.metal',
     });
 
     return items;

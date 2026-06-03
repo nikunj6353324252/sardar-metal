@@ -1,4 +1,4 @@
-const Base_url = 'https://kedar-app.jaitras.com/api';
+const Base_url = 'https://sardar.wskart.in/api';
 
 const Api = {
   mobileSettings: `${Base_url}/mobile-settings`,

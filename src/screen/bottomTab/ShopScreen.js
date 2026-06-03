@@ -2,6 +2,8 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -48,6 +50,13 @@ import FontAwesome5 from 'react-native-vector-icons/FontAwesome5';
 import ProductCardSkeleton from '../../skeleton/product/ProductCardSkeleton';
 import { Shadow } from 'react-native-shadow-2';
 import { useSettingsDetail } from '../../context/MobileSettingContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const SHOP_VIEW_STYLE_STORAGE_KEY = 'SHOP_VIEW_STYLE';
+const SHOP_VIEW_STYLES = {
+  GRID: 'grid',
+  LIST: 'list',
+};
 
 const ShopScreen = () => {
   const route = useRoute();
@@ -78,6 +87,13 @@ const ShopScreen = () => {
   const [currentSearch, setCurrentSearch] = useState('');
   const [currentFilterParams, setCurrentFilterParams] = useState({});
   const [selectedSort, setSelectedSort] = useState('name_asc');
+  const [viewStyle, setViewStyle] = useState(SHOP_VIEW_STYLES.LIST);
+  const [pendingViewStyle, setPendingViewStyle] = useState(
+    SHOP_VIEW_STYLES.LIST,
+  );
+  const [viewStyleModalVisible, setViewStyleModalVisible] = useState(false);
+
+  const isListView = viewStyle === SHOP_VIEW_STYLES.LIST;
 
   const normalizeSearch = s => (s && s.trim().length ? s.trim() : '');
   const normalizeSort = (s = selectedSort) =>
@@ -103,6 +119,28 @@ const ShopScreen = () => {
       borderColor: Color.Cyan,
     },
   ];
+
+  useEffect(() => {
+    const loadViewStyle = async () => {
+      try {
+        const savedViewStyle = await AsyncStorage.getItem(
+          SHOP_VIEW_STYLE_STORAGE_KEY,
+        );
+
+        if (
+          savedViewStyle === SHOP_VIEW_STYLES.GRID ||
+          savedViewStyle === SHOP_VIEW_STYLES.LIST
+        ) {
+          setViewStyle(savedViewStyle);
+          setPendingViewStyle(savedViewStyle);
+        }
+      } catch (error) {
+        console.log('Error loading shop view style:', error);
+      }
+    };
+
+    loadViewStyle();
+  }, []);
 
   const sortOptions = [
     {
@@ -410,6 +448,27 @@ const ShopScreen = () => {
     shortBySheetRef.current.hide();
   };
 
+  const openViewStyleModal = () => {
+    setPendingViewStyle(viewStyle);
+    setViewStyleModalVisible(true);
+  };
+
+  const closeViewStyleModal = () => {
+    setPendingViewStyle(viewStyle);
+    setViewStyleModalVisible(false);
+  };
+
+  const changeViewStyle = async () => {
+    try {
+      setViewStyle(pendingViewStyle);
+      await AsyncStorage.setItem(SHOP_VIEW_STYLE_STORAGE_KEY, pendingViewStyle);
+    } catch (error) {
+      console.log('Error saving shop view style:', error);
+    } finally {
+      setViewStyleModalVisible(false);
+    }
+  };
+
   const messageText = useCallback(() => {
     const message = search
       ? 'No results for your search'
@@ -493,38 +552,54 @@ const ShopScreen = () => {
     ],
   );
 
-  const renderProductItem = ({ item }) => (
-    <ProductCard
-      loading={visible}
-      item={item}
-      image={item?.images[0]}
-      title={item?.name}
-      productCode={item?.product_code}
-      category={item.category}
-      subCategory={item.subcategory}
-      price={item?.discount_price}
-      mrp={item?.price}
-      stock={item?.stock}
-      addToCart={() => addToCart(item?.id)}
-      showWishlistIcon={true}
-      isWishlist={item?.wishlist}
-      onWishlist={() => {
-        if (item?.wishlist) {
-          removeFromWishlist(item?.id, selectedChip);
-        } else {
-          addToWishlist(item?.id, selectedChip);
+  const renderProductItem = ({ item }) => {
+    const productCard = (
+      <ProductCard
+        loading={visible}
+        item={item}
+        image={item?.images[0]}
+        title={item?.name}
+        productCode={item?.product_code}
+        category={item.category}
+        subCategory={item.subcategory}
+        price={item?.discount_price}
+        mrp={item?.price}
+        stock={item?.stock}
+        addToCart={() => addToCart(item?.id)}
+        showWishlistIcon={true}
+        isWishlist={item?.wishlist}
+        onWishlist={() => {
+          if (item?.wishlist) {
+            removeFromWishlist(item?.id, selectedChip);
+          } else {
+            addToWishlist(item?.id, selectedChip);
+          }
+        }}
+        onPress={() => {
+          setProductDetailActive(true);
+          navigation.navigate(screenName.productDetail, {
+            productId: item?.id,
+            screen: 'ShopScreen',
+          });
+        }}
+        screen={'ShopScreen'}
+        isHorizontal={isListView}
+        useCompactActions={isListView}
+        titleNumberOfLines={isListView ? 2 : undefined}
+        containerStyle={
+          isListView ? styles.listProductCard : styles.gridProductCard
         }
-      }}
-      onPress={() => {
-        setProductDetailActive(true);
-        navigation.navigate(screenName.productDetail, {
-          productId: item?.id,
-          screen: 'ShopScreen',
-        });
-      }}
-      screen={'ShopScreen'}
-    />
-  );
+        imageStyle={isListView ? styles.listProductImage : {}}
+        horizontalContentStyle={isListView ? styles.listProductContent : {}}
+      />
+    );
+
+    if (isListView) {
+      return <View style={styles.listProductItem}>{productCard}</View>;
+    }
+
+    return productCard;
+  };
 
   const renderFooter = () => {
     if (!isLoadingMore) return null;
@@ -631,22 +706,42 @@ const ShopScreen = () => {
       </View>
 
       <View style={styles.chipView}>
-        <FlatList
-          data={chipData}
-          horizontal
-          keyExtractor={it => it.key}
-          renderItem={renderChip}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsContent}
-          getItemLayout={(_, index) => ({
-            length: scale(44), // approx height; keeps scroll perf stable
-            offset: scale(120) * index, // approximate width step for perf
-            index,
-          })}
-          initialNumToRender={6}
-          windowSize={5}
-          maxToRenderPerBatch={6}
-        />
+        <View style={styles.chipListWrap}>
+          <FlatList
+            data={chipData}
+            horizontal
+            keyExtractor={it => it.key}
+            renderItem={renderChip}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsContent}
+            getItemLayout={(_, index) => ({
+              length: scale(44), // approx height; keeps scroll perf stable
+              offset: scale(120) * index, // approximate width step for perf
+              index,
+            })}
+            initialNumToRender={6}
+            windowSize={5}
+            maxToRenderPerBatch={6}
+          />
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Change view style"
+          onPress={openViewStyleModal}
+          style={({ pressed }) => [
+            styles.viewStyleButton,
+            pressed && { opacity: 0.75 },
+          ]}
+          hitSlop={8}
+        >
+          <MaterialCommunityIcons
+            name={isListView ? 'view-list' : 'view-grid'}
+            size={scale(21)}
+            color={Color.Black}
+          />
+          {/* <Text style={styles.viewStyleButtonText}>View Style</Text> */}
+        </Pressable>
       </View>
 
       {/* <View style={styles.chipView}>
@@ -664,16 +759,28 @@ const ShopScreen = () => {
       </View> */}
 
       {visible ? (
-        <ProductCardSkeleton />
+        <ProductCardSkeleton
+          layout={isListView ? 'horizontal' : 'vertical'}
+          numColumns={isListView ? 1 : 2}
+          count={isListView ? 5 : 6}
+          contentPadding={isListView ? padding(14) : padding(14)}
+          screenProps={isListView ? 'ShopScreen' : undefined}
+        />
       ) : (
         <View style={styles.productListContainer}>
           {productData?.length > 0 ? (
             <FlatList
+              key={viewStyle}
               data={productData}
               renderItem={renderProductItem}
               keyExtractor={(item, index) => `${item.id}_${index}`}
-              numColumns={2}
-              columnWrapperStyle={styles.row}
+              numColumns={isListView ? 1 : 2}
+              columnWrapperStyle={
+                isListView ? undefined : styles.productGridRow
+              }
+              contentContainerStyle={
+                isListView ? styles.listContent : styles.gridContent
+              }
               showsVerticalScrollIndicator={false}
               onEndReached={loadMoreData}
               onEndReachedThreshold={0.5}
@@ -683,8 +790,10 @@ const ShopScreen = () => {
               windowSize={10}
               initialNumToRender={6}
               getItemLayout={(data, index) => ({
-                length: height(250), // Approximate item height
-                offset: height(250) * Math.floor(index / 2),
+                length: isListView ? height(162) : height(250),
+                offset: isListView
+                  ? height(162) * index
+                  : height(250) * Math.floor(index / 2),
                 index,
               })}
             />
@@ -741,7 +850,7 @@ const ShopScreen = () => {
           <View style={styles.header}>
             <View style={styles.dragIndicator} />
             <View style={styles.headerRow}>
-              <Text style={styles.title}>Sort by</Text>
+              <Text style={styles.sheetTitle}>Sort by</Text>
               <Pressable
                 onPress={onCloseSortByBottomsheet}
                 hitSlop={10}
@@ -829,6 +938,76 @@ const ShopScreen = () => {
         </View>
       </CustomeBottomsheet>
 
+      <Modal
+        visible={viewStyleModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeViewStyleModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.viewStyleModal}>
+            <Text style={styles.viewStyleTitle}>View Style</Text>
+
+            <View style={styles.viewStyleOptions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: pendingViewStyle === SHOP_VIEW_STYLES.GRID,
+                }}
+                onPress={() => setPendingViewStyle(SHOP_VIEW_STYLES.GRID)}
+                style={[
+                  styles.viewStyleOption,
+                  pendingViewStyle === SHOP_VIEW_STYLES.GRID &&
+                    styles.viewStyleOptionActive,
+                ]}
+              >
+                <View style={styles.gridPreview}>
+                  <View style={styles.gridPreviewItem}>
+                    <Text style={styles.previewNumber}>1</Text>
+                  </View>
+                  <View style={styles.gridPreviewItem}>
+                    <Text style={styles.previewNumber}>2</Text>
+                  </View>
+                </View>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: pendingViewStyle === SHOP_VIEW_STYLES.LIST,
+                }}
+                onPress={() => setPendingViewStyle(SHOP_VIEW_STYLES.LIST)}
+                style={[
+                  styles.viewStyleOption,
+                  pendingViewStyle === SHOP_VIEW_STYLES.LIST &&
+                    styles.viewStyleOptionActive,
+                ]}
+              >
+                <View style={styles.listPreview}>
+                  <Text style={styles.previewNumber}>1</Text>
+                </View>
+              </Pressable>
+            </View>
+
+            <View style={styles.viewStyleActions}>
+              <Pressable
+                onPress={closeViewStyleModal}
+                style={[styles.viewStyleActionButton, styles.cancelButton]}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={changeViewStyle}
+                style={[styles.viewStyleActionButton, styles.changeButton]}
+              >
+                <Text style={styles.changeButtonText}>Change</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* <CustomeBottomsheet
         ref={shortBySheetRef}
         gestureEnabled={false}
@@ -903,13 +1082,16 @@ const styles = StyleSheet.create({
     marginTop: margin(6),
     // backgroundColor: 'red',
   },
+  chipListWrap: {
+    flex: 1,
+  },
 
   chipsContent: {
     flexGrow: 1, // make container fill width
     justifyContent: 'space-between',
     // paddingHorizontal: scale(12),
     paddingLeft: scale(10),
-    marginRight: scale(20),
+    marginRight: scale(5),
     paddingVertical: verticalScale(6),
     marginLeft: scale(10),
     // marginHorizontal: scale(10),
@@ -923,7 +1105,7 @@ const styles = StyleSheet.create({
   chipBase: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: scale(12),
+    paddingHorizontal: scale(8),
     height: height(36),
     borderRadius: height(18), // full pill
     borderWidth: StyleSheet.hairlineWidth,
@@ -940,6 +1122,23 @@ const styles = StyleSheet.create({
   chipLabel: {
     fontSize: font(14),
     fontFamily: Font.semiBold,
+  },
+  viewStyleButton: {
+    height: height(36),
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: height(18),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#F5F7FA',
+    paddingHorizontal: padding(10),
+    marginRight: margin(12),
+  },
+  viewStyleButtonText: {
+    marginLeft: margin(6),
+    fontSize: font(13),
+    fontFamily: Font.semiBold,
+    color: Color.Black,
   },
   // chipView: {
   //   flexDirection: 'row',
@@ -967,13 +1166,43 @@ const styles = StyleSheet.create({
     flex: 1,
     // marginTop: verticalScale(10),
   },
+  gridContent: {
+    paddingHorizontal: padding(14),
+    paddingTop: padding(8),
+    paddingBottom: padding(12),
+  },
+  gridProductCard: {
+    width: width(168.5),
+    marginBottom: verticalScale(12),
+  },
+  listContent: {
+    paddingHorizontal: padding(14),
+    paddingTop: padding(8),
+    paddingBottom: padding(12),
+  },
+  listProductItem: {
+    width: '100%',
+    marginBottom: verticalScale(12),
+  },
+  listProductCard: {
+    width: '100%',
+    minHeight: height(150),
+    marginTop: 0,
+  },
+  listProductImage: {
+    width: width(115),
+    height: width(115),
+    alignSelf: 'flex-start',
+  },
+  listProductContent: {
+    justifyContent: 'flex-start',
+  },
   footerLoader: {
     paddingVertical: padding(20),
     alignItems: 'center',
   },
-  row: {
-    marginHorizontal: margin(15),
-    marginLeft: margin(5),
+  productGridRow: {
+    justifyContent: 'space-between',
   },
   sortByBottomSheetContainer: {
     paddingTop: padding(10),
@@ -1006,7 +1235,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: {
+  sheetTitle: {
     fontSize: font(18),
     fontFamily: Font.bold,
     color: Color.Black,
@@ -1082,5 +1311,101 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontFamily: Font.medium,
     textDecorationLine: 'underline',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: padding(20),
+  },
+  viewStyleModal: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: radius(8),
+    backgroundColor: Color.White,
+    paddingHorizontal: padding(22),
+    paddingTop: padding(22),
+    paddingBottom: padding(18),
+  },
+  viewStyleTitle: {
+    fontSize: font(20),
+    fontFamily: Font.bold,
+    color: Color.Black,
+  },
+  viewStyleOptions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: margin(20),
+  },
+  viewStyleOption: {
+    width: '45%',
+    height: height(72),
+    borderWidth: scale(3),
+    borderColor: '#D8D8D8',
+    borderRadius: radius(6),
+    padding: padding(6),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewStyleOptionActive: {
+    borderColor: Color.Black,
+  },
+  gridPreview: {
+    flexDirection: 'row',
+    width: '100%',
+    height: '100%',
+    justifyContent: 'space-between',
+  },
+  gridPreviewItem: {
+    width: '47%',
+    height: '100%',
+    borderRadius: radius(5),
+    borderWidth: scale(1.5),
+    borderColor: Color.Black,
+    backgroundColor: '#B4B4B4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listPreview: {
+    width: '100%',
+    height: '100%',
+    borderRadius: radius(5),
+    backgroundColor: '#B4B4B4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewNumber: {
+    fontSize: font(18),
+    fontFamily: Font.regular,
+    color: Color.Black,
+  },
+  viewStyleActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: margin(28),
+  },
+  viewStyleActionButton: {
+    width: '45%',
+    height: height(56),
+    borderRadius: radius(6),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#9B9B9B',
+  },
+  changeButton: {
+    backgroundColor: '#1E1E21',
+  },
+  cancelButtonText: {
+    fontSize: font(20),
+    fontFamily: Font.bold,
+    color: Color.White,
+  },
+  changeButtonText: {
+    fontSize: font(20),
+    fontFamily: Font.bold,
+    color: Color.White,
   },
 });

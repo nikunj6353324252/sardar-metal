@@ -104,11 +104,9 @@ const LoginScreen = () => {
       const formData = new FormData();
       formData.append('phone', values.mobileNumber);
       formData.append('password', values.password);
-      console.log('formData', formData);
 
       try {
         const response = await apiPost(Api.login, '', formData);
-        console.log('response', response);
         if (response.status) {
           MyNativeModule.saveUserToken(response?.token);
           addFcmToken(response?.token, response?.user, resetForm);
@@ -141,10 +139,11 @@ const LoginScreen = () => {
         'device_type',
         deviceType === 'android' ? 'android' : 'ios',
       );
-      console.log('formData', formdata);
+      console.log('loginToken', loginToken);
 
       try {
         const response = await apiPost(Api.deviceToken, loginToken, formdata);
+        console.log('send fcm token response', response);
 
         if (response?.status === true) {
           getProfileData(loginToken);

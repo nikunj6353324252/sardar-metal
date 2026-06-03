@@ -33,7 +33,7 @@ const ProductCardSkeleton = ({
   const containerPad = contentPadding ?? scale(8);
 
   const itemWidth = useMemo(() => {
-    if (isHorizontal) return screenW * 0.95;
+    if (isHorizontal) return screenW - containerPad * 2;
     const totalGutters = gutter * (numColumns - 1);
     const totalPad = containerPad * 2;
     return (screenW - totalPad - totalGutters) / numColumns;
@@ -55,10 +55,15 @@ const ProductCardSkeleton = ({
     if (isHorizontal) {
       // ===== HORIZONTAL / CART STYLE =====
       const rowH =
-        screenProps === 'CartScreen' ? verticalScale(150) : verticalScale(120);
+        screenProps === 'CartScreen'
+          ? verticalScale(150)
+          : screenProps === 'ShopScreen'
+          ? verticalScale(150)
+          : verticalScale(120);
 
       const topRightChipNeeded =
-        screenProps === 'CartScreen' || 'WishlistScreen';
+        screenProps === 'CartScreen' || screenProps === 'WishlistScreen';
+      const shopCompactActions = screenProps === 'ShopScreen';
 
       const layoutArray = [
         ...(topRightChipNeeded
@@ -200,6 +205,31 @@ const ProductCardSkeleton = ({
                             paddingHorizontal: scale(8),
                             height: height(34),
                             borderRadius: radius(18),
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
+                ...(shopCompactActions
+                  ? [
+                      {
+                        key: 'actions',
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: margin(8),
+                        children: [
+                          {
+                            key: 'wish',
+                            width: width(26),
+                            height: width(26),
+                            borderRadius: radius(13),
+                          },
+                          {
+                            key: 'cart',
+                            width: width(32),
+                            height: width(32),
+                            borderRadius: radius(16),
                           },
                         ],
                       },
@@ -353,11 +383,7 @@ const ProductCardSkeleton = ({
       }
       ItemSeparatorComponent={
         isHorizontal
-          ? () => (
-              <View
-                style={{ width: gutter, marginBottom: verticalScale(10) }}
-              />
-            )
+          ? () => <View style={{ height: verticalScale(10) }} />
           : undefined
       }
     />

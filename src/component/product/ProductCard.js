@@ -73,6 +73,8 @@ const ProductCard = ({
   showDeleteButton = false,
   showWishlistIcon = false,
   isHorizontal = false,
+  useCompactActions = false,
+  titleNumberOfLines,
   horizontalContentStyle,
   containerStyle = {},
   imageStyle = {},
@@ -403,6 +405,59 @@ const ProductCard = ({
     }
   };
 
+  const renderCompactWishlistAction = () => {
+    if (!isHorizontal || !useCompactActions || !showWishlistIcon) return null;
+
+    return (
+      <Pressable onPress={handleWishlist} style={styles.compactWishlistButton}>
+        <RNAnimated.View style={{ transform: [{ scale: heartScale }] }}>
+          {isWishlist ? (
+            <Ionicons name="heart" size={scale(22)} color={Color.Red} />
+          ) : (
+            <Ionicons
+              name="heart-outline"
+              size={scale(22)}
+              color={Color.Black}
+            />
+          )}
+        </RNAnimated.View>
+      </Pressable>
+    );
+  };
+
+  const renderCompactCartAction = () => {
+    if (!isHorizontal || !useCompactActions || !addToCart) return null;
+
+    if (item?.variants?.length > 0) {
+      return (
+        <ReAnimatedPressable
+          style={[styles.verticalPlusCircle, plusBgStyle]}
+          onPress={onPress}
+        >
+          <AntDesign name="eye" size={scale(20)} color={Color.White} />
+        </ReAnimatedPressable>
+      );
+    }
+
+    return (
+      <ReAnimatedPressable
+        onPress={onAddToCartPressVertical}
+        disabled={adding}
+        style={[styles.verticalPlusCircle, plusBgStyle]}
+      >
+        <ReAnimatedView style={labelStyle}>
+          <Ionicons name="add" size={scale(18)} color={Color.White} />
+        </ReAnimatedView>
+
+        <ReAnimatedView style={[styles.spinnerSmall, spinnerStyle]} />
+
+        <ReAnimatedView style={[styles.checkSmallWrap, checkStyle]}>
+          <Ionicons name="checkmark" size={scale(18)} color={Color.White} />
+        </ReAnimatedView>
+      </ReAnimatedPressable>
+    );
+  };
+
   return (
     <RNAnimated.View
       style={[
@@ -427,7 +482,7 @@ const ProductCard = ({
           />
 
           {/* Wishlist button over image – horizontal only */}
-          {showWishlistIcon && isHorizontal && (
+          {showWishlistIcon && isHorizontal && !useCompactActions && (
             <Pressable style={styles.wishlistButton} onPress={handleWishlist}>
               <RNAnimated.View style={{ transform: [{ scale: heartScale }] }}>
                 {isWishlist ? (
@@ -461,7 +516,7 @@ const ProductCard = ({
             <View style={styles.headerRow}>
               <View style={styles.titleContainer}>
                 <Text
-                  numberOfLines={isHorizontal ? 1 : 2}
+                  numberOfLines={titleNumberOfLines || (isHorizontal ? 1 : 2)}
                   style={[styles.title, titleStyle]}
                 >
                   {title}
@@ -477,6 +532,8 @@ const ProductCard = ({
                   />
                 </Pressable>
               )}
+
+              {renderCompactWishlistAction()}
             </View>
 
             {productCode ? (
@@ -515,17 +572,34 @@ const ProductCard = ({
               </View>
             )}
 
-            {hidePrice !== 1 &&
-              (priceOnly ? (
-                <Text style={[styles.price, priceStyle]}>₹{price}</Text>
-              ) : price && mrp ? (
-                <View style={styles.priceView}>
+            {useCompactActions && isHorizontal ? (
+              <View style={styles.compactPriceActionRow}>
+                {hidePrice !== 1 && priceOnly ? (
                   <Text style={[styles.price, priceStyle]}>₹{price}</Text>
-                  <Text style={[styles.mrp, mrpStyle]}>₹{mrp}</Text>
-                </View>
-              ) : (
-                <Text style={[styles.mrpAsPrice, mrpAsPriceStyle]}>₹{mrp}</Text>
-              ))}
+                ) : hidePrice !== 1 && price && mrp ? (
+                  <View style={styles.priceView}>
+                    <Text style={[styles.price, priceStyle]}>₹{price}</Text>
+                    <Text style={[styles.mrp, mrpStyle]}>₹{mrp}</Text>
+                  </View>
+                ) : hidePrice !== 1 ? (
+                  <Text style={[styles.mrpAsPrice, mrpAsPriceStyle]}>
+                    ₹{mrp}
+                  </Text>
+                ) : (
+                  <View />
+                )}
+                {renderCompactCartAction()}
+              </View>
+            ) : hidePrice !== 1 && priceOnly ? (
+              <Text style={[styles.price, priceStyle]}>₹{price}</Text>
+            ) : hidePrice !== 1 && price && mrp ? (
+              <View style={styles.priceView}>
+                <Text style={[styles.price, priceStyle]}>₹{price}</Text>
+                <Text style={[styles.mrp, mrpStyle]}>₹{mrp}</Text>
+              </View>
+            ) : hidePrice !== 1 ? (
+              <Text style={[styles.mrpAsPrice, mrpAsPriceStyle]}>₹{mrp}</Text>
+            ) : null}
 
             {orderDate && (
               <Text style={styles.date}>
@@ -641,51 +715,54 @@ const ProductCard = ({
             )}
 
             {/* HORIZONTAL: full animated Add-to-Cart button */}
-            {addToCart && !showQuantityControls && isHorizontal && (
-              <View
-                style={cartButtonStyles}
-                onLayout={e => {
-                  const w = e.nativeEvent.layout.width;
-                  if (w && w !== baseW) {
-                    setBaseW(w);
-                    btnWidth.value = w;
-                  }
-                }}
-              >
-                {baseW ? (
-                  <ReAnimatedPressable
-                    onPress={onAddToCartPress}
-                    disabled={adding}
-                    style={[styles.processBtn, processBtnStyle]}
-                  >
-                    <ReAnimatedText style={[styles.processLabel, labelStyle]}>
-                      {strings?.addToCart || 'Add to Cart'}
-                    </ReAnimatedText>
+            {addToCart &&
+              !showQuantityControls &&
+              isHorizontal &&
+              !useCompactActions && (
+                <View
+                  style={cartButtonStyles}
+                  onLayout={e => {
+                    const w = e.nativeEvent.layout.width;
+                    if (w && w !== baseW) {
+                      setBaseW(w);
+                      btnWidth.value = w;
+                    }
+                  }}
+                >
+                  {baseW ? (
+                    <ReAnimatedPressable
+                      onPress={onAddToCartPress}
+                      disabled={adding}
+                      style={[styles.processBtn, processBtnStyle]}
+                    >
+                      <ReAnimatedText style={[styles.processLabel, labelStyle]}>
+                        {strings?.addToCart || 'Add to Cart'}
+                      </ReAnimatedText>
 
-                    <ReAnimatedView style={[styles.checkWrap, checkStyle]}>
-                      <Ionicons
-                        name="checkmark"
-                        size={scale(22)}
-                        color={Color.White}
-                      />
-                    </ReAnimatedView>
+                      <ReAnimatedView style={[styles.checkWrap, checkStyle]}>
+                        <Ionicons
+                          name="checkmark"
+                          size={scale(22)}
+                          color={Color.White}
+                        />
+                      </ReAnimatedView>
 
-                    <ReAnimatedView style={[styles.spinner, spinnerStyle]} />
-                  </ReAnimatedPressable>
-                ) : (
-                  <View
-                    style={[
-                      styles.processBtn,
-                      { backgroundColor: Color.theme1 },
-                    ]}
-                  >
-                    <Text style={styles.processLabel}>
-                      {strings?.addToCart || 'Add to Cart'}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            )}
+                      <ReAnimatedView style={[styles.spinner, spinnerStyle]} />
+                    </ReAnimatedPressable>
+                  ) : (
+                    <View
+                      style={[
+                        styles.processBtn,
+                        { backgroundColor: Color.theme1 },
+                      ]}
+                    >
+                      <Text style={styles.processLabel}>
+                        {strings?.addToCart || 'Add to Cart'}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
 
             {/* VERTICAL: heart + plus-circle / eye */}
             {isVertical && (showWishlistIcon || addToCart) && (
@@ -1034,6 +1111,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+
+  compactWishlistButton: {
+    marginLeft: margin(8),
+    paddingTop: margin(4),
+  },
+
+  compactPriceActionRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: margin(3),
   },
 
   verticalPlusCircle: {
